@@ -1,7 +1,7 @@
-import { AnyJson, FeedManifestResult, UploadResultWithCid } from "@ethersphere/bee-js";
-import { CreatePostageBatchResponse } from "./types";
-import { FetchFeedUpdateResponse } from "@ethersphere/bee-js/dist/types/modules/feed";
-export { UploadResultWithCid } from '@ethersphere/bee-js';
+import { UploadResult } from "@ethersphere/bee-js";
+import { CreatePostageBatchResponse, ManifestReference } from "./types";
+import type { FeedReferenceResult } from '@ethersphere/bee-js/dist/types/modules/feed';
+export { UploadResult } from '@ethersphere/bee-js';
 /**
  * Buys a postage batch with the specified amount and depth.
  *
@@ -30,43 +30,59 @@ export declare function feedFile(file: string, topic: string, headers: Record<st
  * Reads a feed with the specified topic.
  *
  * @param rawTopic - The topic of the feed.
- * @returns A promise that resolves to a FetchFeedUpdateResponse object containing details of the feed.
+ * @returns A promise that resolves to a FeedReferenceResult object containing details of the feed.
  */
-export declare function readFeed(rawTopic: string): Promise<FetchFeedUpdateResponse>;
+export declare function readFeed(rawTopic: string): Promise<FeedReferenceResult>;
 /**
  * Gets the manifest reference of a feed with the specified topic.
+ * Creates a feed manifest that allows the feed to be resolved through /bzz endpoint.
  *
  * @param rawTopic - The topic of the feed.
- * @returns A promise that resolves to a ManifestReference object containing the reference of the feed.
+ * @returns A promise that resolves to a ManifestReference object containing the feed manifest reference.
  */
-export declare function getManifestReference(rawTopic: string): Promise<FeedManifestResult>;
+export declare function getManifestReference(rawTopic: string): Promise<ManifestReference>;
 /**
  * Uploads a file to the Bee network.
  *
  * @param file - The path to the file to be uploaded.
- * @returns A promise that resolves to an UploadResultWithCid object containing the CID of the uploaded file.
+ * @returns A promise that resolves to an UploadResult object containing the reference of the uploaded file.
  */
-export declare function uploadFile(file: string): Promise<UploadResultWithCid>;
+export declare function uploadFile(file: string): Promise<UploadResult>;
 /**
  * Uploads a single file to the Bee network.
  *
  * @param file - The file to be uploaded
- * @returns A promise that resolves to an UploadResultWithCid object containing the CID of the uploaded file.
+ * @returns A promise that resolves to an UploadResult object containing the reference of the uploaded file.
  */
-export declare function uploadSingleFile(file: File): Promise<UploadResultWithCid>;
+export declare function uploadSingleFile(file: File): Promise<UploadResult>;
 /**
  * Upload collection of files to a Bee node
  *
  * @param files - list of files to be uploaded
- * @returns A promise that resolves to an UploadResultWithCid object containing the CID of the uploaded file.
+ * @returns A promise that resolves to an UploadResult object containing the reference of the uploaded files.
  */
-export declare function uploadFiles(files: File[] | FileList): Promise<UploadResultWithCid>;
+export declare function uploadFiles(files: File[] | FileList): Promise<UploadResult>;
 /**
  * Uploads files from a directory to the Bee network.
  *
  * @param path - The path to the directory containing the files to be uploaded.
- * @returns A promise that resolves to an UploadResultWithCid object containing the CID of the uploaded files.
+ * @returns A promise that resolves to an UploadResult object containing the reference of the uploaded files.
  */
-export declare function uploadFilesFromDirectory(path: string): Promise<UploadResultWithCid>;
-export declare function readJsonFeed(rawTopic: string): Promise<AnyJson>;
-export declare function setJsonFeed(rawTopic: string, data: AnyJson): Promise<AnyJson>;
+export declare function uploadFilesFromDirectory(path: string): Promise<UploadResult>;
+/**
+ * Reads a JSON feed with the specified topic.
+ * Note: bee-js v10 removed getJsonFeed, so we download the reference and fetch the JSON manually.
+ *
+ * @param rawTopic - The topic of the feed.
+ * @returns A promise that resolves to the JSON data from the feed.
+ */
+export declare function readJsonFeed(rawTopic: string): Promise<any>;
+/**
+ * Sets a JSON feed with the specified topic and data.
+ * Note: bee-js v10 removed setJsonFeed, so we upload JSON and write to feed manually.
+ *
+ * @param rawTopic - The topic of the feed.
+ * @param data - The JSON data to set.
+ * @returns A promise that resolves to an object containing the result and URL.
+ */
+export declare function setJsonFeed(rawTopic: string, data: any): Promise<any>;

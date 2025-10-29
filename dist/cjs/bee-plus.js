@@ -52,7 +52,7 @@ class BeePlus extends bee_js_1.Bee {
         let options = {
             signer: wallet.privateKey,
         };
-        if (headers !== null || headers !== undefined || Object.keys(headers).length > 0) {
+        if (headers && Object.keys(headers).length > 0) {
             options = Object.assign(Object.assign({}, options), { headers });
         }
         super(beeUrl, options);
@@ -61,32 +61,62 @@ class BeePlus extends bee_js_1.Bee {
         this.manifestReference = '';
         this.wallet = null;
         this.wallet = wallet;
+        this.keyData = {
+            owner: wallet.address,
+            signer: wallet.privateKey
+        };
         this.postageBatchId = batchId;
+        this.api = new api_1.default();
     }
-    createPostageBatch(amount, depth) {
+    /**
+     * Creates a postage batch using bee-js wrapper (does not return txHash).
+     *
+     * Note: txHash is not available in bee-js v10, will be empty string.
+     * For txHash, use createPostageBatchWithTxHash() instead.
+     *
+     * @param amount - Amount of BZZ tokens
+     * @param depth - Batch depth
+     * @param options - Optional postage batch options
+     * @returns CreatePostageBatchResponse with batchID and empty txHash
+     */
+    buyPostageBatch(amount, depth, options) {
+        const _super = Object.create(null, {
+            createPostageBatch: { get: () => super.createPostageBatch }
+        });
         return __awaiter(this, void 0, void 0, function* () {
-            const depthNumber = Number(depth);
-            if (isNaN(Number(amount)) || isNaN(depthNumber)) {
-                throw new Error('Amount and depth must be convert to numbers');
-            }
-            const api = new api_1.default();
-            const response = yield api.createPostageBatch(amount, depthNumber);
-            console.log('Postage batch created:', response);
-            return response;
+            const batch = yield _super.createPostageBatch.call(this, amount, depth, options);
+            return {
+                batchID: batch.toHex(),
+                txHash: '' // bee-js v10 doesn't return txHash directly
+            };
+        });
+    }
+    /**
+     * Creates a postage batch using direct API call (returns txHash).
+     *
+     * This method calls the Bee node REST API directly to get the transaction hash.
+     * Use this if you need the txHash for tracking the transaction.
+     * Maintains backward compatibility with code that needs txHash.
+     *
+     * @param amount - Amount of BZZ tokens as string
+     * @param depth - Batch depth as number
+     * @returns CreatePostageBatchResponse with batchID and txHash
+     */
+    createPostageBatchWithTxHash(amount, depth) {
+        return __awaiter(this, void 0, void 0, function* () {
+            return this.api.createPostageBatch(amount, depth);
         });
     }
     fetchPostageBatch() {
         return __awaiter(this, void 0, void 0, function* () {
-            const api = new api_1.default();
-            const response = yield api.fetchPostageBatch(this.postageBatchId);
-            return response;
+            const batch = yield this.getPostageBatch(this.postageBatchId);
+            return batch;
         });
     }
     upload(file) {
         return __awaiter(this, void 0, void 0, function* () {
             const fileName = path_1.default.basename(file);
             const data = fs_1.default.readFileSync(file);
-            //const result = await this.uploadFile(this.postageBatchId, data, fileName);
             const result = yield this.uploadFile(this.postageBatchId, data, fileName);
             console.log('Upload file result:', result);
             return result;
@@ -95,22 +125,31 @@ class BeePlus extends bee_js_1.Bee {
     // usage: writeFeed('file.txt', '/my-topic')
     writeFeed(file, rawTopic) {
         return __awaiter(this, void 0, void 0, function* () {
-            var _a;
-            if (!this.wallet) {
+            if (!this.wallet || !this.signer) {
                 throw new Error('Wallet not found');
             }
-            const topic = this.makeFeedTopic(rawTopic);
-            console.log('Feed topic:', topic);
+            const topic = bee_js_1.Topic.fromString(rawTopic);
+            console.log('Feed topic:', topic.toHex());
             const result = yield this.upload(file);
-            const feedWriter = this.makeFeedWriter('sequence', topic);
-            const response = yield feedWriter.upload(this.postageBatchId, result.reference);
-            console.log('Feed writer response:', response);
-            const manifestReference = yield this.createFeedManifest(this.postageBatchId, 'sequence', topic, (_a = this.wallet) === null || _a === void 0 ? void 0 : _a.address);
-            //const resultUrl = `/bzz/${(await this.createFeedManifest(this.postageBatchId, 'sequence', topic, this.wallet?.address)).reference}${rawTopic}`
-            const resultUrl = `/bzz/${manifestReference.reference}`;
-            console.log('Feed URL:', resultUrl);
+            // Use the Bee class makeFeedWriter method (signer is optional, uses this.signer by default)
+            const feedWriter = this.makeFeedWriter(topic);
+            yield feedWriter.uploadReference(this.postageBatchId, result.reference);
+            console.log('Feed update uploaded');
+            // Create feed manifest so it can be resolved through /bzz endpoint
+            const manifestRef = yield this.createFeedManifest(this.postageBatchId, topic, new bee_js_1.EthAddress(this.wallet.address));
+            const resultUrl = `/bzz/${manifestRef.toHex()}`;
+            console.log('Feed manifest URL:', resultUrl);
             return resultUrl;
         });
+    }
+    // Helper to make a feed reader - delegates to Bee class method
+    createFeedReader(topic) {
+        if (!this.wallet) {
+            throw new Error('Wallet not found');
+        }
+        const topicBytes = bee_js_1.Topic.fromString(topic);
+        const owner = new bee_js_1.EthAddress(this.wallet.address);
+        return this.makeFeedReader(topicBytes, owner);
     }
 }
 exports.default = BeePlus;
