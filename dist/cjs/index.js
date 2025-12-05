@@ -12,6 +12,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.BeePlus = void 0;
 exports.buy = buy;
 exports.feed = feed;
 exports.feedFile = feedFile;
@@ -25,6 +26,7 @@ exports.readJsonFeed = readJsonFeed;
 exports.setJsonFeed = setJsonFeed;
 const bee_js_1 = require("@ethersphere/bee-js");
 const bee_plus_1 = __importDefault(require("./bee-plus"));
+exports.BeePlus = bee_plus_1.default;
 const green = '\x1b[32m%s\x1b[0m';
 const orange = '\x1b[33m%s\x1b[0m';
 /**

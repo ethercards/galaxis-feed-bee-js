@@ -1,9 +1,9 @@
 {
   "name": "galaxis-feed-be-js",
-  "version": "1.0.0",
+  "version": "1.2.2",
   "description": "A package for interacting with the Bee API",
   "main": "dist/cjs/index.js",
-  "types": "/dist/types/index.d.ts",
+  "types": "dist/types/index.d.ts",
   "scripts": {
     "build": "rimraf dist && tsc",
     "start": "ts-node src/index.ts",
@@ -15,9 +15,16 @@
   },
   "exports": {
     ".": {
-      "import": "./dist/mjs/index.js",
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/cjs/index.js",
       "require": "./dist/cjs/index.js",
-      "types": "./dist/types/index.d.ts"
+      "default": "./dist/cjs/index.js"
+    },
+    "./bee-plus": {
+      "types": "./dist/types/bee-plus.d.ts",
+      "import": "./dist/cjs/bee-plus.js",
+      "require": "./dist/cjs/bee-plus.js",
+      "default": "./dist/cjs/bee-plus.js"
     }
   },
   "files": [

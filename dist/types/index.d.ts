@@ -1,7 +1,9 @@
 import { UploadResult } from "@ethersphere/bee-js";
+import BeePlus from "./bee-plus";
 import { CreatePostageBatchResponse, ManifestReference } from "./types";
 import type { FeedReferenceResult } from '@ethersphere/bee-js/dist/types/modules/feed';
 export { UploadResult } from '@ethersphere/bee-js';
+export { BeePlus };
 /**
  * Buys a postage batch with the specified amount and depth.
  *
