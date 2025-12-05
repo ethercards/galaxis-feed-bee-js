@@ -6,6 +6,7 @@ import { CreatePostageBatchResponse, ManifestReference } from "./types";
 import type { FeedReferenceResult } from '@ethersphere/bee-js/dist/types/modules/feed';
 
 export { UploadResult } from '@ethersphere/bee-js';
+export { BeePlus };
 
 const green = '\x1b[32m%s\x1b[0m';
 const orange = '\x1b[33m%s\x1b[0m';
