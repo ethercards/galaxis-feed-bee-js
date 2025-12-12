@@ -12,6 +12,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.BeePlus = void 0;
 exports.buy = buy;
 exports.feed = feed;
 exports.feedFile = feedFile;
@@ -23,8 +24,9 @@ exports.uploadFiles = uploadFiles;
 exports.uploadFilesFromDirectory = uploadFilesFromDirectory;
 exports.readJsonFeed = readJsonFeed;
 exports.setJsonFeed = setJsonFeed;
-const bee_plus_1 = __importDefault(require("./bee-plus"));
 const bee_js_1 = require("@ethersphere/bee-js");
+const bee_plus_1 = __importDefault(require("./bee-plus"));
+exports.BeePlus = bee_plus_1.default;
 const green = '\x1b[32m%s\x1b[0m';
 const orange = '\x1b[33m%s\x1b[0m';
 /**
@@ -38,7 +40,7 @@ function buy(amount, depth) {
     return __awaiter(this, void 0, void 0, function* () {
         console.log('buy postage batch with', amount, depth);
         const beePlus = bee_plus_1.default.create();
-        const result = yield beePlus.createPostageBatch(amount, depth);
+        const result = yield beePlus.buyPostageBatch(amount, parseInt(depth));
         console.log(green, 'Postage batch created:', result);
         return result;
     });
@@ -75,48 +77,52 @@ function feedFile(file, topic, headers) {
  * Reads a feed with the specified topic.
  *
  * @param rawTopic - The topic of the feed.
- * @returns A promise that resolves to a FetchFeedUpdateResponse object containing details of the feed.
+ * @returns A promise that resolves to a FeedReferenceResult object containing details of the feed.
  */
 function readFeed(rawTopic) {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b;
+        var _a;
         console.log('reading feed', rawTopic);
         const beePlus = bee_plus_1.default.create();
         if (!((_a = beePlus === null || beePlus === void 0 ? void 0 : beePlus.wallet) === null || _a === void 0 ? void 0 : _a.address)) {
             console.log("Wallet not found");
             throw new Error('Wallet not found');
         }
-        const topic = beePlus.makeFeedTopic(rawTopic);
-        const reader = beePlus.makeFeedReader('sequence', topic, (_b = beePlus.wallet) === null || _b === void 0 ? void 0 : _b.address);
-        const latestReference = yield reader.download();
+        const reader = beePlus.createFeedReader(rawTopic);
+        const latestReference = yield reader.downloadReference();
         return latestReference;
     });
 }
 /**
  * Gets the manifest reference of a feed with the specified topic.
+ * Creates a feed manifest that allows the feed to be resolved through /bzz endpoint.
  *
  * @param rawTopic - The topic of the feed.
- * @returns A promise that resolves to a ManifestReference object containing the reference of the feed.
+ * @returns A promise that resolves to a ManifestReference object containing the feed manifest reference.
  */
 function getManifestReference(rawTopic) {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b;
-        console.log('reading feed', rawTopic);
+        var _a;
+        console.log('creating feed manifest for topic', rawTopic);
         const beePlus = bee_plus_1.default.create();
         if (!((_a = beePlus === null || beePlus === void 0 ? void 0 : beePlus.wallet) === null || _a === void 0 ? void 0 : _a.address)) {
             console.log("Wallet not found");
             throw new Error('Wallet not found');
         }
-        const topic = beePlus.makeFeedTopic(rawTopic);
-        const manifestReference = beePlus.createFeedManifest(beePlus.postageBatchId, 'sequence', topic, (_b = beePlus.wallet) === null || _b === void 0 ? void 0 : _b.address);
-        return manifestReference;
+        const topic = bee_js_1.Topic.fromString(rawTopic);
+        const owner = new bee_js_1.EthAddress(beePlus.wallet.address);
+        // Create feed manifest so it can be resolved through /bzz endpoint
+        const manifestRef = yield beePlus.createFeedManifest(beePlus.postageBatchId, topic, owner);
+        return {
+            reference: manifestRef.toHex()
+        };
     });
 }
 /**
  * Uploads a file to the Bee network.
  *
  * @param file - The path to the file to be uploaded.
- * @returns A promise that resolves to an UploadResultWithCid object containing the CID of the uploaded file.
+ * @returns A promise that resolves to an UploadResult object containing the reference of the uploaded file.
  */
 function uploadFile(file) {
     return __awaiter(this, void 0, void 0, function* () {
@@ -130,7 +136,7 @@ function uploadFile(file) {
  * Uploads a single file to the Bee network.
  *
  * @param file - The file to be uploaded
- * @returns A promise that resolves to an UploadResultWithCid object containing the CID of the uploaded file.
+ * @returns A promise that resolves to an UploadResult object containing the reference of the uploaded file.
  */
 function uploadSingleFile(file) {
     return __awaiter(this, void 0, void 0, function* () {
@@ -144,7 +150,7 @@ function uploadSingleFile(file) {
  * Upload collection of files to a Bee node
  *
  * @param files - list of files to be uploaded
- * @returns A promise that resolves to an UploadResultWithCid object containing the CID of the uploaded file.
+ * @returns A promise that resolves to an UploadResult object containing the reference of the uploaded files.
  */
 function uploadFiles(files) {
     return __awaiter(this, void 0, void 0, function* () {
@@ -158,7 +164,7 @@ function uploadFiles(files) {
  * Uploads files from a directory to the Bee network.
  *
  * @param path - The path to the directory containing the files to be uploaded.
- * @returns A promise that resolves to an UploadResultWithCid object containing the CID of the uploaded files.
+ * @returns A promise that resolves to an UploadResult object containing the reference of the uploaded files.
  */
 function uploadFilesFromDirectory(path) {
     return __awaiter(this, void 0, void 0, function* () {
@@ -169,31 +175,56 @@ function uploadFilesFromDirectory(path) {
         return result;
     });
 }
+/**
+ * Reads a JSON feed with the specified topic.
+ * Note: bee-js v10 removed getJsonFeed, so we download the reference and fetch the JSON manually.
+ *
+ * @param rawTopic - The topic of the feed.
+ * @returns A promise that resolves to the JSON data from the feed.
+ */
 function readJsonFeed(rawTopic) {
     return __awaiter(this, void 0, void 0, function* () {
         console.log('reading json feed', rawTopic);
         const beePlus = bee_plus_1.default.create();
-        const result = yield beePlus.getJsonFeed(rawTopic);
-        return result;
+        const reader = beePlus.createFeedReader(rawTopic);
+        const feedUpdate = yield reader.downloadReference();
+        // Download the actual content
+        const data = yield beePlus.downloadData(feedUpdate.reference);
+        // Bytes class has toUint8Array() method
+        const textData = new TextDecoder().decode(data.toUint8Array());
+        return JSON.parse(textData);
     });
 }
+/**
+ * Sets a JSON feed with the specified topic and data.
+ * Note: bee-js v10 removed setJsonFeed, so we upload JSON and write to feed manually.
+ *
+ * @param rawTopic - The topic of the feed.
+ * @param data - The JSON data to set.
+ * @returns A promise that resolves to an object containing the result and URL.
+ */
 function setJsonFeed(rawTopic, data) {
     return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b;
+        var _a;
         console.log('setting json feed', rawTopic);
         const beePlus = bee_plus_1.default.create();
-        const result = yield beePlus.setJsonFeed(beePlus.postageBatchId, rawTopic, data);
-        console.log("SetJsonFeed result:", result);
-        const topic = beePlus.makeFeedTopic(rawTopic);
-        if (!((_a = beePlus === null || beePlus === void 0 ? void 0 : beePlus.wallet) === null || _a === void 0 ? void 0 : _a.address)) {
+        if (!((_a = beePlus === null || beePlus === void 0 ? void 0 : beePlus.wallet) === null || _a === void 0 ? void 0 : _a.address) || !beePlus.signer) {
             console.log("Wallet not found");
             throw new Error('Wallet not found');
         }
-        const manifestReference = yield beePlus.createFeedManifest(beePlus.postageBatchId, 'sequence', topic, (_b = beePlus.wallet) === null || _b === void 0 ? void 0 : _b.address);
-        //const resultUrl = `/bzz/${(await this.createFeedManifest(this.postageBatchId, 'sequence', topic, this.wallet?.address)).reference}${rawTopic}`
-        const resultUrl = `/bzz/${manifestReference.reference}`;
+        // Upload JSON data
+        const jsonString = JSON.stringify(data);
+        const uploadResult = yield beePlus.uploadData(beePlus.postageBatchId, jsonString);
+        // Write to feed using Bee class makeFeedWriter method
+        const topic = bee_js_1.Topic.fromString(rawTopic);
+        const owner = new bee_js_1.EthAddress(beePlus.wallet.address);
+        const feedWriter = beePlus.makeFeedWriter(topic);
+        yield feedWriter.uploadReference(beePlus.postageBatchId, uploadResult.reference);
+        // Create feed manifest so it can be resolved through /bzz endpoint
+        const manifestRef = yield beePlus.createFeedManifest(beePlus.postageBatchId, topic, owner);
+        const resultUrl = `/bzz/${manifestRef.toHex()}`;
         return {
-            "result": result,
+            "result": { reference: manifestRef.toHex() },
             "url": resultUrl
         };
     });

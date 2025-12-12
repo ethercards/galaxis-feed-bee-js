@@ -1,4 +1,4 @@
-import { AnyJson, Bee, BeeOptions, BeeRequestOptions, FeedWriter, PostageBatch, UploadOptions, UploadRedundancyOptions, UploadResultWithCid } from "@ethersphere/bee-js";
+import { Bee, BeeOptions, PostageBatch, UploadResult, Topic, NumberString, PostageBatchOptions, EthAddress } from "@ethersphere/bee-js";
 import fs from 'fs';
 import path from 'path';
 import Api from "./api";
@@ -10,6 +10,7 @@ class BeePlus extends Bee {
     postageBatchId: string = '';
     manifestReference: string = '';
     wallet: HDNodeWallet | null = null;
+    private api: Api;
 
     static create(beeUrl?: string, batchId?: string, headers?: Record<string, string>): BeePlus {
         return new BeePlus(beeUrl || process.env.BEE_URL || '', batchId || process.env.BATCH_ID || '', headers);
@@ -53,7 +54,7 @@ class BeePlus extends Bee {
             signer: wallet.privateKey,
         }
 
-        if (headers !== null || headers !== undefined || Object.keys(headers).length > 0) {
+        if (headers && Object.keys(headers).length > 0) {
             options = {
                 ...options,
                 headers
@@ -62,30 +63,56 @@ class BeePlus extends Bee {
 
         super(beeUrl, options);
         this.wallet = wallet;
+        this.keyData = {
+            owner: wallet.address,
+            signer: wallet.privateKey
+        };
         this.postageBatchId = batchId;
+        this.api = new Api();
     }
 
-    async createPostageBatch(amount?: string, depth?: string): Promise<CreatePostageBatchResponse> {
-        const depthNumber = Number(depth);
-        if (isNaN(Number(amount)) || isNaN(depthNumber)) {
-            throw new Error('Amount and depth must be convert to numbers');
-        }
-        const api = new Api();
-        const response: CreatePostageBatchResponse = await api.createPostageBatch(amount, depthNumber);
-        console.log('Postage batch created:', response);
-        return response;
+    /**
+     * Creates a postage batch using bee-js wrapper (does not return txHash).
+     * 
+     * Note: txHash is not available in bee-js v10, will be empty string.
+     * For txHash, use createPostageBatchWithTxHash() instead.
+     * 
+     * @param amount - Amount of BZZ tokens
+     * @param depth - Batch depth
+     * @param options - Optional postage batch options
+     * @returns CreatePostageBatchResponse with batchID and empty txHash
+     */
+    async buyPostageBatch(amount: NumberString, depth: number, options?: PostageBatchOptions): Promise<CreatePostageBatchResponse> {
+        const batch = await super.createPostageBatch(amount, depth, options);
+        return {
+            batchID: batch.toHex(),
+            txHash: '' // bee-js v10 doesn't return txHash directly
+        };
+    }
+
+    /**
+     * Creates a postage batch using direct API call (returns txHash).
+     * 
+     * This method calls the Bee node REST API directly to get the transaction hash.
+     * Use this if you need the txHash for tracking the transaction.
+     * Maintains backward compatibility with code that needs txHash.
+     * 
+     * @param amount - Amount of BZZ tokens as string
+     * @param depth - Batch depth as number
+     * @returns CreatePostageBatchResponse with batchID and txHash
+     */
+    async createPostageBatchWithTxHash(amount: string, depth: number): Promise<CreatePostageBatchResponse> {
+        return this.api.createPostageBatch(amount, depth);
     }
 
     async fetchPostageBatch(): Promise<PostageBatch> {
-        const api = new Api();
-        const response: PostageBatch = await api.fetchPostageBatch(this.postageBatchId);
-        return response;
+        const batch = await this.getPostageBatch(this.postageBatchId);
+        return batch;
     }
 
-    async upload(file: string): Promise<UploadResultWithCid> {
+    async upload(file: string): Promise<UploadResult> {
         const fileName = path.basename(file);
         const data = fs.readFileSync(file);
-        //const result = await this.uploadFile(this.postageBatchId, data, fileName);
         const result = await this.uploadFile(this.postageBatchId, data, fileName);
         console.log('Upload file result:', result);
         return result;
@@ -93,20 +120,40 @@ class BeePlus extends Bee {
 
     // usage: writeFeed('file.txt', '/my-topic')
     async writeFeed(file: string, rawTopic: string): Promise<string> {
+        if (!this.wallet || !this.signer) {
+            throw new Error('Wallet not found');
+        }
+
+        const topic = Topic.fromString(rawTopic);
+        console.log('Feed topic:', topic.toHex());
+
+        const result: UploadResult = await this.upload(file);
+
+        // Use the Bee class makeFeedWriter method (signer is optional, uses this.signer by default)
+        const feedWriter = this.makeFeedWriter(topic);
+        await feedWriter.uploadReference(this.postageBatchId, result.reference);
+        console.log('Feed update uploaded');
+
+        // Create feed manifest so it can be resolved through /bzz endpoint
+        const manifestRef = await this.createFeedManifest(
+            this.postageBatchId, 
+            topic, 
+            new EthAddress(this.wallet.address)
+        );
+        
+        const resultUrl = `/bzz/${manifestRef.toHex()}`
+        console.log('Feed manifest URL:', resultUrl)
+        return resultUrl;
+    }
+
+    // Helper to make a feed reader - delegates to Bee class method
+    createFeedReader(topic: string) {
         if (!this.wallet) {
             throw new Error('Wallet not found');
         }
-        const topic = this.makeFeedTopic(rawTopic);
-        console.log('Feed topic:', topic);
-        const result: UploadResultWithCid = await this.upload(file);
-        const feedWriter: FeedWriter = this.makeFeedWriter('sequence', topic)
-        const response = await feedWriter.upload(this.postageBatchId, result.reference)
-        console.log('Feed writer response:', response)
-        const manifestReference: ManifestReference = await this.createFeedManifest(this.postageBatchId, 'sequence', topic, this.wallet?.address)
-        //const resultUrl = `/bzz/${(await this.createFeedManifest(this.postageBatchId, 'sequence', topic, this.wallet?.address)).reference}${rawTopic}`
-        const resultUrl = `/bzz/${manifestReference.reference}`
-        console.log('Feed URL:', resultUrl)
-        return resultUrl;
+        const topicBytes = Topic.fromString(topic);
+        const owner = new EthAddress(this.wallet.address);
+        return this.makeFeedReader(topicBytes, owner);
     }
 }
 
